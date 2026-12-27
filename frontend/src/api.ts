@@ -209,16 +209,22 @@ export class ApiError extends Error {
   }
 }
 
+const unreachable = () => new ApiError(0, API_BASE ? 'Backend unreachable. The server may be restarting.' : 'Backend unreachable. Is the server running on port 8000?')
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(apiUrl(path), init?.body ? { headers: { 'Content-Type': 'application/json' }, ...init } : init)
   } catch {
-    throw new ApiError(0, API_BASE ? 'Backend unreachable. The server may be restarting.' : 'Backend unreachable. Is the server running on port 8000?')
+    throw unreachable()
   }
   const text = await res.text()
   let body: unknown = null
-  try { body = text ? JSON.parse(text) : null } catch { body = text }
+  try { body = text ? JSON.parse(text) : null } catch {
+    // A successful answer that is not JSON is a web page from the static host, not the backend
+    if (res.ok) throw unreachable()
+    body = text
+  }
   if (!res.ok) {
     const detail = (body as { detail?: unknown })?.detail
     const msg = typeof detail === 'string' ? detail

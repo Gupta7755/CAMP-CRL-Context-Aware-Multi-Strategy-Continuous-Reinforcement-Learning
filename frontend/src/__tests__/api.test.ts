@@ -19,3 +19,23 @@ describe('backend address', () => {
     expect(wsUrl('/ws/telemetry')).toBe('wss://api.example.com/ws/telemetry')
   })
 })
+
+describe('no backend behind the site', () => {
+  const html = '<!doctype html><html></html>'
+  it('reports a web page answer as an unreachable backend', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(html, { status: 200 })))
+    const { api } = await import('../api')
+    await expect(api.get('/api/scenarios')).rejects.toThrow(/Backend unreachable/)
+  })
+  it('still shows the Overview page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(html, { status: 200 })))
+    const { createElement } = await import('react')
+    const { render, waitFor } = await import('@testing-library/react')
+    const { MemoryRouter } = await import('react-router-dom')
+    const { TelemetryContext } = await import('../telemetry')
+    const Overview = (await import('../pages/Overview')).default
+    const value = { connected: false, status: null, snapshot: null, history: [], lastMessageAt: null, stale: false, refresh: () => {} }
+    const { container } = render(createElement(MemoryRouter, null, createElement(TelemetryContext.Provider, { value }, createElement(Overview))))
+    await waitFor(() => expect(container.textContent).toMatch(/Backend unreachable/))
+  })
+})
