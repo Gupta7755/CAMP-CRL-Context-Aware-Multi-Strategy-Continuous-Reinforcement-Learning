@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CONTROLLER_LABEL, api, type ControllerInfo, type ControllerName, type ExperimentManifest, type LogRecord, type ScenarioInfo, type Summary } from '../api'
+import { CONTROLLER_LABEL, api, apiUrl, type ControllerInfo, type ControllerName, type ExperimentManifest, type LogRecord, type ScenarioInfo, type Summary } from '../api'
 import { ResultsView } from '../Results'
 import { RLTraining } from '../RLTraining'
 import { Badge, Banner, Button, Card, Empty, ErrorState, Field, Loading, SplitBadge, Table, inputCls, useResource, type Tone } from '../ui'
@@ -166,8 +166,8 @@ export default function ExperimentLab() {
         <Card title={`Results: ${manifest.id}`}
           actions={done ? (
             <div className="flex gap-2">
-              <a className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm hover:border-ink-3" href={`/api/experiments/${manifest.id}/results?format=csv`} download>Export CSV</a>
-              <a className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm hover:border-ink-3" href={`/api/experiments/${manifest.id}/results`} download={`camp_crl_${manifest.id}.json`}>Export JSON</a>
+              <a className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm hover:border-ink-3" href={apiUrl(`/api/experiments/${manifest.id}/results?format=csv`)} download>Export CSV</a>
+              <a className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-sm hover:border-ink-3" href={apiUrl(`/api/experiments/${manifest.id}/results`)} download={`camp_crl_${manifest.id}.json`}>Export JSON</a>
             </div>
           ) : undefined}>
           {!done ? <Loading label="Experiment in progress…" /> : results.loading ? <Loading /> : results.error ? <ErrorState error={results.error} /> :

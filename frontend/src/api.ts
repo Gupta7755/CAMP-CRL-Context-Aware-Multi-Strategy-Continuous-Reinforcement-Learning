@@ -1,5 +1,11 @@
 // Typed client for the CAMP-CRL backend. Mirrors camp_crl/api/app.py.
 
+/** Backend origin when the dashboard is hosted elsewhere (Vercel), e.g. https://api.example.com. Empty = same host. */
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').trim().replace(/\/+$/, '')
+/** Full URL of a backend path, for fetch, <img> and download links. */
+export const apiUrl = (path: string): string => API_BASE + path
+export const wsUrl = (path: string): string => (API_BASE || location.origin).replace(/^http/, 'ws') + path
+
 export const APPROACHES = ['N', 'E', 'S', 'W'] as const
 export type Approach = (typeof APPROACHES)[number]
 
@@ -206,9 +212,9 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...init })
+    res = await fetch(apiUrl(path), init?.body ? { headers: { 'Content-Type': 'application/json' }, ...init } : init)
   } catch {
-    throw new ApiError(0, 'Backend unreachable. Is the server running on port 8000?')
+    throw new ApiError(0, API_BASE ? 'Backend unreachable. The server may be restarting.' : 'Backend unreachable. Is the server running on port 8000?')
   }
   const text = await res.text()
   let body: unknown = null

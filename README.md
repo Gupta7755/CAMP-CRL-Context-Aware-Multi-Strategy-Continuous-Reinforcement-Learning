@@ -62,7 +62,7 @@ Phone cameras (IP Webcam), webcams or video files run through **YOLOX + tracking
 | | Built | Notes |
 |---|:---:|---|
 | Phase 1: simulation, baselines, CAMP, safety filter, dashboard | ✅ | 550-run evaluation (5 controllers × 11 scenarios × 10 seeds) |
-| Phase 2: Gymnasium env, reward, TD3/DDPG/SAC, CAMP prior, fusion gate | ✅ | 12 agents trained (4 configs × 3 seeds); **held-out test evaluation running**, see [results](#phase-2-reinforcement-learning) |
+| Phase 2: Gymnasium env, reward, TD3/DDPG/SAC, CAMP prior, fusion gate | ✅ | 12 agents trained and independently evaluated; raw-state RL ≈ Actuated on unseen traffic, see [results](#phase-2-reinforcement-learning) |
 | Phase 3: cameras, detection, tracking, health, fallback, camera → SUMO | ✅ | Tested with a real phone stream; real-traffic counting not yet validated |
 | Live camera feed on the dashboard (raw or with detections) | ✅ | ~21 fps video, detection ~10 Hz on CPU |
 | Live signal-timing advisory | ✅ | Recommends only; never drives a signal |
@@ -348,8 +348,37 @@ Mean delay per vehicle (s); unweighted mean over the scenarios in each split, 10
 | SAC, CAMP state | 13.95 | 13.81 | 13.54 | 13.77 ± 0.21 |
 | TD3, CAMP state | 14.06 | 32.39 ⚠️ | 14.11 | 20.19 ± 10.57 |
 
+⚠️ TD3-CAMP seed 2 **collapsed**: it stayed at exactly 32.39 s at every checkpoint, which points to a degenerate fixed policy. It is reported, not dropped.
+
+**Independent evaluation** (experiment `20261101-214156-78ecd8`): all 12 agents on all 11 scenarios × the same 10 SUMO seeds as the baselines, averaged over the 3 training seeds. The fusion ablation uses the CAMP-state TD3 agents. Mean delay (s), unweighted over scenarios:
+
+| Controller | Train | Validation | **Held-out test** | Test p95 | Safety overrides / run |
+|---|---:|---:|---:|---:|---:|
+| **DDPG, raw state** | 35.98 | 13.41 | **48.71** | 165.7 | 5.4 |
+| **TD3, raw state** | **35.39** | **12.93** | 49.10 | 166.9 | 4.2 |
+| SAC, CAMP state | 36.14 | 13.77 | 49.79 | 168.0 | 4.1 |
+| Actuated *(best baseline)* | 37.66 | 15.17 | 50.02 | 171.1 | 0.0 |
+| TD3, CAMP state | 41.24 | 20.33 | 54.26 | 182.8 | 11.1 |
+| CAMP-CRL, fixed fusion α = 0.5 | 44.09 | 20.22 | 57.33 | 181.7 | 9.8 |
+| CAMP rule | 44.70 | 15.20 | 57.40 | 164.9 | 0.1 |
+| Max-Pressure | 43.40 | 13.78 | 57.92 | 170.4 | 0.5 |
+| CAMP-CRL, prior only α = 0 | 45.04 | 15.21 | 58.01 | 164.7 | 0.1 |
+| CAMP-CRL, **gated fusion** | 46.49 | 14.79 | 58.41 | 167.6 | 0.2 |
+
+**Paired difference vs Actuated** (candidate − Actuated, same scenario and seed; 95% bootstrap CI over seeds):
+
+| Agent | Held-out test | Validation* |
+|---|---|---|
+| DDPG, raw | −1.31 s [−3.52, +0.78] · wins 23/40 | −1.76 s [−2.08, −1.44] |
+| TD3, raw | −0.93 s [−2.67, +0.91] · wins 32/40 | −2.24 s [−2.51, −1.98] |
+| SAC, CAMP state | −0.23 s [−2.22, +1.92] · wins 24/40 | −1.41 s [−1.70, −1.11] |
+| TD3, CAMP state | **+4.24 s [+2.23, +6.22]** · wins 8/40 | +5.16 s |
+| CAMP-CRL gated | **+8.39 s [+6.47, +10.49]** · wins 11/40 | −0.38 s |
+
+<sub>*Validation scenarios were used to pick each agent's best checkpoint, so validation gaps favour the RL agents. CIs are not corrected for multiple comparisons.</sub>
+
 > [!IMPORTANT]
-> These are **validation** numbers on 2 seeds, not the final test. For scale only: the baselines' validation means (10 seeds) are 13.78 s (Max-Pressure) and 15.17 s (Actuated). ⚠️ TD3-CAMP seed 2 **collapsed**: it stayed at exactly 32.39 s at every checkpoint, which points to a degenerate fixed policy. It is reported, not dropped. **The held-out test evaluation of all 12 agents (2 090 rollouts, including the camp / rl / fixed / gated fusion ablation) is running**; its results will replace this note.
+> **What this shows.** Raw-state RL (DDPG, TD3) **matched Actuated on unseen traffic**: about 1 s lower mean delay, but the 95% intervals include zero, so it is **not a demonstrated improvement**. Their large lead over Max-Pressure (≈ 9 s) comes almost entirely from one held-out scenario (`bottleneck_w`, about −35 s); on the other three they are within ±2 s. **The full CAMP-CRL method did not help here.** CAMP-state TD3 was worse than Actuated, partly because of the collapsed seed (50.7 s vs ~35 s for the others on all scenarios). The gated fusion trusted RL only about 10 % of the time (α ≈ 0.08–0.13), so it behaved like the CAMP rule and lost on the bottleneck scenario (+32.8 s). The RL agents also triggered 4–11 safety-filter overrides per run, against none for Actuated.
 
 ### Phase 3: perception
 
@@ -491,7 +520,8 @@ Binds to 127.0.0.1. Inputs are validated; ids are server-generated; no endpoint 
 ## ⚠️ Limitations
 
 - **Simulation and advisory only.** It has never been tested at, or connected to, a real junction.
-- **No proven superiority.** CAMP does not beat the Actuated baseline here. RL held-out results are still being evaluated. No novelty claim is made without a systematic literature review.
+- **No proven superiority.** Neither the CAMP rule nor the CAMP-CRL fusion beats the Actuated baseline here. Raw-state RL matched Actuated on held-out traffic, within noise. No novelty claim is made without a systematic literature review.
+- **RL caveats:** 3 training seeds, 60 000 steps each, one collapsed run; the gated fusion weights are hand-set, not learned; and the held-out RL evaluation reused the current config because the merged baseline experiment kept no run configs.
 - **One junction, two phases.** There are no protected left turns, pedestrians or corridors.
 - **Perception is not validated on real traffic.** The demo's numbers use a synthetic camera and detector. Partial occlusion lowers counts without warning. Cameras cannot see turning movements, so scenario turn shares are used.
 - **Advice needs four cameras.** With only some directions covered, the advisor stays on the 30 s loop rather than guessing.

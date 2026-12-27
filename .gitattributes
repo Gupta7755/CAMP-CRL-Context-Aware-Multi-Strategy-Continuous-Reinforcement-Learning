@@ -1,0 +1,4 @@
+
+# Linux files must keep LF line endings
+*.sh text eol=lf
+deploy/server/* text eol=lf

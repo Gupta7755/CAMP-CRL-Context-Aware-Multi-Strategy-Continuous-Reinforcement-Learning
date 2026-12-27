@@ -1,0 +1,7 @@
+# Gets and renews the HTTPS certificate by itself; passes WebSockets through
+{$SITE_ADDRESS} {
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy backend:8000
+}

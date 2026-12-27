@@ -1,0 +1,12 @@
+# Allow-list: only what the backend needs goes into the image.
+*
+!camp_crl
+!configs
+!sumo/net
+!requirements.txt
+!requirements-vision.txt
+!deploy/entrypoint.sh
+!deploy/seed.tar.gz
+# Never ship private camera addresses
+configs/cameras.local.json
+**/__pycache__

@@ -3,6 +3,10 @@
 Run:  python -m uvicorn camp_crl.api.app:app --port 8000
 Security: binds to localhost by default; inputs are validated against known controller/scenario
 names; experiment ids are generated server-side; no endpoint accepts shell commands or file paths.
+
+Hosting (environment variables, see deploy/README.md):
+  CAMP_CORS_ORIGINS  comma-separated browser origins allowed to call the API (default: the Vite dev server)
+  CAMP_PUBLIC_DEMO   "1" on a public server: visitors can only use PUBLIC_WRITES, nothing else that changes state
 """
 
 from __future__ import annotations
@@ -21,11 +25,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from starlette.requests import HTTPConnection
 
 from camp_crl import __version__
 from camp_crl.api.live import AlreadyRunningError, LiveSimulation
@@ -40,6 +45,18 @@ log = logging.getLogger("camp_crl.api")
 DEFAULT_CONFIG = ROOT / "configs" / "default.yaml"
 FRONTEND_DIST = ROOT / "frontend" / "dist"
 STALE_AFTER_S = 3.0
+DEV_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+# There is no login. On a public server everything else that writes stays off: camera sources would let a visitor
+# make the server open any URL (including the cloud's internal ones), config and experiments affect everyone.
+PUBLIC_WRITES = re.compile(r"/api/(simulation/(start|stop)|advisory/(start|stop)|config/validate"
+                           r"|cameras/[NESW]/preview/(start|stop))")
+
+
+def public_demo_guard(conn: HTTPConnection) -> None:
+    if conn.scope["type"] != "http" or conn.scope["method"] in ("GET", "HEAD", "OPTIONS"):
+        return
+    if not PUBLIC_WRITES.fullmatch(conn.scope["path"]):
+        raise HTTPException(403, "Turned off on the public demo. Run the project locally to use this.")
 
 
 @lru_cache(maxsize=1)
@@ -120,8 +137,11 @@ class AppState:
 
 
 def create_app(cfg_path: Path = DEFAULT_CONFIG, output_root: Path | None = None,
-               camera_overrides: Path | None = None) -> FastAPI:
+               camera_overrides: Path | None = None, public_demo: bool | None = None) -> FastAPI:
     state = AppState(cfg_path, output_root, camera_overrides)
+    if public_demo is None:
+        public_demo = os.environ.get("CAMP_PUBLIC_DEMO", "") == "1"
+    origins = [o.strip().rstrip("/") for o in os.environ.get("CAMP_CORS_ORIGINS", DEV_ORIGINS).split(",") if o.strip()]
     logging.getLogger().addHandler(state.logs)
     if logging.getLogger().level > logging.INFO or logging.getLogger().level == logging.NOTSET:
         logging.getLogger().setLevel(logging.INFO)
@@ -137,9 +157,10 @@ def create_app(cfg_path: Path = DEFAULT_CONFIG, output_root: Path | None = None,
             state.exp_handle.cancel.set()
         logging.getLogger().removeHandler(state.logs)
 
-    app = FastAPI(title="SignalSense AI backend (CAMP-CRL)", version=__version__, lifespan=lifespan)
+    app = FastAPI(title="SignalSense AI backend (CAMP-CRL)", version=__version__, lifespan=lifespan,
+                  dependencies=[Depends(public_demo_guard)] if public_demo else [])
     app.state.camp = state
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    app.add_middleware(CORSMiddleware, allow_origins=origins,
                        allow_methods=["*"], allow_headers=["*"])
 
     def require_scenario(name: str, allow_test: bool = True) -> None:

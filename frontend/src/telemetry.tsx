@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type HistoryPoint, type SimStatus, type Snapshot } from './api'
+import { api, wsUrl, type HistoryPoint, type SimStatus, type Snapshot } from './api'
 
 const STALE_MS = 3000
 const MAX_POINTS = 900
@@ -43,10 +43,10 @@ export function TelemetryProvider({ children, url }: { children: ReactNode; url?
     let retry = 0
     let timer: ReturnType<typeof setTimeout> | undefined
     let closed = false
-    const wsUrl = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/telemetry`
+    const target = url ?? wsUrl('/ws/telemetry')
 
     const connect = () => {
-      ws = new WebSocket(wsUrl)
+      ws = new WebSocket(target)
       ws.onopen = () => { retry = 0; setConnected(true); seed() }
       ws.onclose = () => {
         setConnected(false)

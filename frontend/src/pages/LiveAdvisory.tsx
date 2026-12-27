@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { APPROACHES, APPROACH_LABEL, api, fmt, type Approach } from '../api'
+import { APPROACHES, APPROACH_LABEL, api, apiUrl, fmt, type Approach } from '../api'
 import { Badge, Banner, Button, Card, Empty, ErrorState, Loading, Table, useResource } from '../ui'
 
 type Light = 'green' | 'yellow' | 'red'
@@ -134,7 +134,7 @@ export default function LiveAdvisory() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {APPROACHES.filter((x) => a.approaches[x].known).map((x) => (
               <figure key={x} className="space-y-1">
-                <img src={`/api/cameras/${x}/live.mjpg?annotate=true`} alt={`${APPROACH_LABEL[x]} camera live video`}
+                <img src={apiUrl(`/api/cameras/${x}/live.mjpg?annotate=true`)} alt={`${APPROACH_LABEL[x]} camera live video`}
                   className="aspect-video w-full rounded border border-line bg-bg object-contain" />
                 <figcaption className="text-xs text-ink-3">{APPROACH_LABEL[x]}</figcaption>
               </figure>

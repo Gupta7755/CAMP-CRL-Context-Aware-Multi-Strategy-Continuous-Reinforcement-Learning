@@ -1,0 +1,82 @@
+# Test every push and pull request; on main, also release the backend container to EC2.
+# The frontend is deployed by Vercel's own GitHub integration.
+name: CI/CD
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:   # separate machines, so tests that count SUMO processes do not disturb each other
+          - tests/test_rl_env.py
+          - tests/test_fusion.py tests/test_integration_sumo.py
+          - --ignore=tests/test_rl_env.py --ignore=tests/test_fusion.py --ignore=tests/test_integration_sumo.py
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.14", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: sudo apt-get update -q && sudo apt-get install -yq libx11-6 libxext6 libxrender1 libgl1 libatomic1 libexpat1
+      - run: pip install -q -r requirements.txt -r requirements-vision.txt -r requirements-rl.txt
+      - name: Download the YOLOX model
+        run: |
+          curl -fsSL -o models/yolox_nano.onnx https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx
+          echo "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d  models/yolox_nano.onnx" | sha256sum -c
+      - run: python -m pytest -q ${{ matrix.tests }}
+
+  frontend-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run: {working-directory: frontend}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v7
+        with: {node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run build
+
+  deploy-backend:
+    needs: [backend-tests, frontend-tests]
+    # Skipped until the AWS variables are set (deploy/README.md)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency: {group: deploy-backend, cancel-in-progress: false}
+    permissions:
+      contents: read
+      id-token: write   # short-lived AWS login; no access keys are stored
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - run: docker build -t backend:ci .
+      - name: Start the container and check it
+        run: |
+          docker run -d --name smoke --memory 700m -p 8000:8000 backend:ci
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health | jq -e '.sumo.available'
+          curl -fsS http://127.0.0.1:8000/api/vision/status | jq -e '.detector.model_present'
+          curl -fsS -o /dev/null http://127.0.0.1:8000/api/evaluation/latest
+          docker rm -f smoke
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: bash deploy/release.sh
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          STACK_NAME: signalsense
+          FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+          API_DOMAIN: ${{ vars.API_DOMAIN }}
+          LOCAL_IMAGE: backend:ci
+          TAG: ${{ github.sha }}-${{ github.run_attempt }}

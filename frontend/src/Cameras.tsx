@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { APPROACHES, APPROACH_LABEL, fmt, type Approach, type Snapshot } from './api'
+import { APPROACHES, APPROACH_LABEL, apiUrl, fmt, type Approach, type Snapshot } from './api'
 import { Badge, Banner, Card, Empty, ErrorState, Field, Loading, Table, inputCls, useResource, type Tone } from './ui'
 
 type CamStatus = 'ok' | 'degraded' | 'stale' | 'disconnected'
@@ -64,7 +64,7 @@ function OverlayViewer({ run, names }: { run: string; names: string[] }) {
         </Field>
       </div>
       {name ? (
-        <img src={`/api/vision/demos/${run}/overlays/${name}`} alt={`${APPROACH_LABEL[approach]} camera at t=${t}s with region of interest and tracked vehicles`}
+        <img src={apiUrl(`/api/vision/demos/${run}/overlays/${name}`)} alt={`${APPROACH_LABEL[approach]} camera at t=${t}s with region of interest and tracked vehicles`}
           className="w-full max-w-md rounded border border-line [image-rendering:pixelated]" />
       ) : <Empty title="No snapshots for this camera" />}
       <p className="text-[11px] text-ink-3">Cyan: region of interest up to the stop line. Blue boxes: moving tracks. Amber boxes: stationary (queued after the dwell time). Header: status, vehicles, queue, processed fps.</p>
@@ -175,7 +175,7 @@ function LiveOverlay({ approach }: { approach: Approach }) {
   const [failed, setFailed] = useState(false)
   useEffect(() => { const id = setInterval(() => setTick((k) => k + 1), 1000); return () => clearInterval(id) }, [])
   return failed && tick < 2 ? <div className="flex aspect-[4/3] items-center justify-center rounded border border-line text-xs text-ink-3">No frame yet</div> : (
-    <img src={`/api/vision/live/${approach}/overlay.jpg?k=${tick}`} alt={`${APPROACH_LABEL[approach]} camera, live annotated frame`}
+    <img src={apiUrl(`/api/vision/live/${approach}/overlay.jpg?k=${tick}`)} alt={`${APPROACH_LABEL[approach]} camera, live annotated frame`}
       onError={() => setFailed(true)} onLoad={() => setFailed(false)}
       className="aspect-[4/3] w-full rounded border border-line bg-bg-2 object-contain [image-rendering:pixelated]" />
   )

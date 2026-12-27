@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { APPROACHES, APPROACH_LABEL, api, fmt, type Approach } from '../api'
+import { APPROACHES, APPROACH_LABEL, api, apiUrl, fmt, type Approach } from '../api'
 import { Badge, Banner, Button, Card, ErrorState, Loading, inputCls, useResource, type Tone } from '../ui'
 
 interface Perception {
@@ -24,7 +24,7 @@ function LiveFeed({ approach, annotate }: { approach: Approach; annotate: boolea
   useEffect(() => { setWaiting(true) }, [annotate])
   return (
     <div className="relative">
-      <img key={`${annotate}-${k}`} src={`/api/cameras/${approach}/live.mjpg?annotate=${annotate}&k=${k}`}
+      <img key={`${annotate}-${k}`} src={apiUrl(`/api/cameras/${approach}/live.mjpg?annotate=${annotate}&k=${k}`)}
         alt={`${APPROACH_LABEL[approach]} camera live video${annotate ? ' with detected vehicles' : ' (raw)'}`}
         onLoad={() => setWaiting(false)}
         onError={() => { setWaiting(true); timer.current = setTimeout(() => setK((x) => x + 1), 1500) }}
