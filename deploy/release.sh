@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
 # Pushes the tested image to ECR and applies the Puppet configuration on the EC2 server.
-# Run by .github/workflows/deploy.yml. Needs: AWS_REGION STACK_NAME FRONTEND_ORIGIN LOCAL_IMAGE TAG; optional API_DOMAIN.
+# Run by .github/workflows/deploy.yml. Needs: AWS_REGION INSTANCE_ID ECR_URI PUBLIC_IP FRONTEND_ORIGIN
+# LOCAL_IMAGE TAG; optional API_DOMAIN.
 set -euo pipefail
 cd "$(dirname "$0")"
 export AWS_PAGER=""
-for v in "$FRONTEND_ORIGIN" "${API_DOMAIN:-}"; do
+for name in INSTANCE_ID ECR_URI PUBLIC_IP FRONTEND_ORIGIN; do
+  [ -n "${!name:-}" ] || { echo "Set the GitHub variable $name (deploy/README.md)"; exit 1; }
+done
+for v in "$INSTANCE_ID" "$ECR_URI" "$PUBLIC_IP" "$FRONTEND_ORIGIN" "${API_DOMAIN:-}"; do
   [[ "$v" =~ ^[A-Za-z0-9:/.,-]*$ ]] || { echo "unexpected characters in '$v'"; exit 1; }
 done
 [[ "$FRONTEND_ORIGIN" == https://* ]] || { echo "Set the GitHub variable FRONTEND_ORIGIN to your Vercel address (https://...)"; exit 1; }
 
-outputs=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --query 'Stacks[0].Outputs' --output json)
-out() { jq -er --arg k "$1" '.[] | select(.OutputKey == $k) | .OutputValue' <<<"$outputs"; }
-instance=$(out InstanceId)
-repo=$(out RepositoryUri)
+instance=$INSTANCE_ID
+repo=$ECR_URI
 registry=${repo%%/*}
-url=$(out BackendUrl)
+url="https://${PUBLIC_IP//./-}.sslip.io"
 [ -z "${API_DOMAIN:-}" ] || url="https://$API_DOMAIN"
 
 echo "== Push image"

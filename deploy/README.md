@@ -19,7 +19,8 @@ Browser ──https──> Vercel        Browser ──https + wss──> EC2: C
 
 1. **Push** the project to GitHub. Tests run; the deploy job is skipped until step 4.
 2. **Vercel:** Add New > Project, import the repository, set **Root Directory** to `frontend`, deploy. Note the address.
-3. **AWS:** log in to the console, open **CloudShell** (the `>_` icon) and run:
+3. **AWS:** create the resources with the template below, or by hand in the console (EC2 server, fixed IP, ECR
+   registry, IAM roles). For the template, log in to the console, open **CloudShell** (the `>_` icon) and run:
 
    ```bash
    export AWS_REGION=ap-south-2
@@ -31,7 +32,7 @@ Browser ──https──> Vercel        Browser ──https + wss──> EC2: C
    If it fails because the GitHub identity provider already exists, delete the failed stack and add
    `--parameter-overrides CreateGitHubProvider=false`.
 4. **GitHub:** Settings > Secrets and variables > Actions > **Variables** tab. Add `AWS_ROLE_ARN` (`DeployRoleArn` from
-   the table), `AWS_REGION` (`ap-south-2`) and `FRONTEND_ORIGIN` (the Vercel address, no slash at the end).
+   the table), `AWS_REGION` (`ap-south-2`), `INSTANCE_ID`, `PUBLIC_IP`, `ECR_URI` (`RepositoryUri`) and `FRONTEND_ORIGIN` (the Vercel address, no slash at the end).
    Then Actions > CI/CD > **Run workflow**.
 5. **Vercel:** Settings > Environment Variables, add `VITE_API_BASE` = `BackendUrl` from the table. Then redeploy;
    Vite reads the value at build time.

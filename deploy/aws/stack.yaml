@@ -126,7 +126,6 @@ Resources:
                   - ecr:CompleteLayerUpload
                   - ecr:PutImage
                 Resource: !GetAtt Repository.Arn
-              - {Effect: Allow, Action: "cloudformation:DescribeStacks", Resource: !Ref AWS::StackId}
               - Effect: Allow
                 Action: ssm:SendCommand
                 Resource:
@@ -142,6 +141,6 @@ Outputs:
     Value: !Sub
       - https://${Dashed}.sslip.io
       - Dashed: !Join ["-", !Split [".", !Ref Address]]
-  InstanceId: {Value: !Ref Server}
-  PublicIp: {Value: !Ref Address}
-  RepositoryUri: {Value: !GetAtt Repository.RepositoryUri}
+  InstanceId: {Value: !Ref Server, Description: GitHub variable INSTANCE_ID}
+  PublicIp: {Value: !Ref Address, Description: GitHub variable PUBLIC_IP}
+  RepositoryUri: {Value: !GetAtt Repository.RepositoryUri, Description: GitHub variable ECR_URI}

@@ -75,7 +75,9 @@ jobs:
       - run: bash deploy/release.sh
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
-          STACK_NAME: signalsense
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          ECR_URI: ${{ vars.ECR_URI }}
+          PUBLIC_IP: ${{ vars.PUBLIC_IP }}
           FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
           API_DOMAIN: ${{ vars.API_DOMAIN }}
           LOCAL_IMAGE: backend:ci
